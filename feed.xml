@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Pranav Ambekar</title><link>https://pranavambekar.github.io/</link>
+<description>How AI actually runs, and what it costs.</description><item><title>From First Commit to Production With Zero Downtime: a Complete Pipeline You Can Run Yourself</title><link>https://pranavambekar.github.io/writing/commit-to-production-with-zero-downtime/</link>
+<guid>https://pranavambekar.github.io/writing/commit-to-production-with-zero-downtime/</guid>
+<pubDate>Sun, 20 Dec 2026 09:00:00 +0530</pubDate>
+<description>GitHub Actions on AWS runners, Terraform, EKS, Argo CD canaries and SLO alerts, tested by deploying a bad build to a test cluster and watching it roll back on its own.</description></item></channel></rss>

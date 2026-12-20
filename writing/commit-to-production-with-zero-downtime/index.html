@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From First Commit to Production With Zero Downtime: a Complete Pipeline You Can Run Yourself | Pranav Ambekar</title>
+<meta name="description" content="GitHub Actions on AWS runners, Terraform, EKS, Argo CD canaries and SLO alerts, tested by deploying a bad build to a test cluster and watching it roll back on its own.">
+<link rel="canonical" href="https://pranavambekar.github.io/writing/commit-to-production-with-zero-downtime/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="From First Commit to Production With Zero Downtime: a Complete Pipeline You Can Run Yourself">
+<meta property="og:description" content="GitHub Actions on AWS runners, Terraform, EKS, Argo CD canaries and SLO alerts, tested by deploying a bad build to a test cluster and watching it roll back on its own.">
+<meta property="og:url" content="https://pranavambekar.github.io/writing/commit-to-production-with-zero-downtime/">
+<meta property="og:image" content="https://pranavambekar.github.io/writing/commit-to-production-with-zero-downtime/01-pipeline-overview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="Pranav Ambekar" href="/feed.xml">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Ctext x='16' y='22' font-size='16' font-family='system-ui' font-weight='700' text-anchor='middle' fill='white'%3EPA%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="/">Pranav Ambekar</a><nav class="social compact"><a href="https://www.linkedin.com/in/pranav-a-a029921b1/" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05C20.6 8.65 21 11.2 21 14.5V21h-4v-5.8c0-1.4 0-3.2-1.95-3.2S12.8 13.5 12.8 15.1V21H9z"/></svg><span>LinkedIn</span></a><a href="https://github.com/PranavAmbekar" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17 4.6 18 4.9 18 4.9c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg><span>GitHub</span></a><a href="https://medium.com/@pranavambekar656" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 12a6.75 6.75 0 1 1-13.5 0 6.75 6.75 0 0 1 13.5 0zm7.4 0c0 3.5-1.5 6.3-3.4 6.3s-3.4-2.8-3.4-6.3 1.5-6.3 3.4-6.3 3.4 2.8 3.4 6.3zM24 12c0 3.1-.5 5.7-1.2 5.7s-1.2-2.6-1.2-5.7.5-5.7 1.2-5.7S24 8.9 24 12z"/></svg><span>Medium</span></a></nav></header>
+<main>
+<article class="post">
+<p class="meta"><a href="/">Pranav Ambekar</a> · 20 December 2026</p>
+<h1>From First Commit to Production With Zero Downtime: a Complete Pipeline You Can Run Yourself</h1>
+<p class="also">Also on <a href="https://medium.com/@pranavambekar656/from-first-commit-to-production-with-zero-downtime-a-complete-pipeline-you-can-run-yourself-37c61bb40d80">Medium</a>. Code on <a href="https://github.com/PranavAmbekar/cloud-native">GitHub</a>.</p>
+<p><img loading="lazy" alt="The pipeline at a glance" src="01-pipeline-overview.png"></p>
+<h2 id="the-short-version">The short version</h2>
+<p>For anyone who wants the outcome rather than the YAML:</p>
+<ul>
+<li><strong>Every change takes the same path.</strong> Code is checked automatically,
+  packaged once, and released to users in small steps. Production needs a
+  person to approve a pull request, and that approval is recorded.</li>
+<li><strong>Releases don't cause outages.</strong> In testing, a full release served more
+  than 2,400 requests while it ran, and <strong>not one failed</strong>.</li>
+<li><strong>Bad releases undo themselves.</strong> In a local test cluster, a test build with injected errors reached only
+  a quarter of the traffic, was detected by its own metrics and was <strong>rolled
+  back automatically in about a minute</strong>, with no one watching.</li>
+<li><strong>No cloud keys sit in the CI system.</strong> Each job gets short-lived access to
+  exactly what it needs.</li>
+<li><strong>Problems reach a person with instructions.</strong> Alerts are based on the
+  service's availability target, go to Slack, and link to a runbook that says
+  what to do.</li>
+</ul>
+<p>The rest of this post is the engineering: how each piece works, why it's
+built that way, what I measured, and three bugs I found before they could
+reach production.</p>
+<hr>
+<p>Most CI/CD tutorials stop at "and then it deploys". The interesting parts come
+after that line: what happens to the requests in flight when a pod is replaced,
+who decides that a new version is bad, how fast traffic goes back, and who gets
+told.</p>
+<p>I've spent nearly six years on the infrastructure side: Kubernetes, AWS,
+observability, on-call. For this post I built the whole path from scratch, the
+way I'd build it for a real team, and then tried to break it. Every piece is
+open source:</p>
+<p><strong>https://github.com/PranavAmbekar/cloud-native/tree/main/projects/commit-to-prod</strong></p>
+<p>The stack:</p>
+<ul>
+<li><strong>Application:</strong> a small Python (FastAPI) service</li>
+<li><strong>CI:</strong> GitHub Actions on <strong>self-hosted runners in AWS</strong></li>
+<li><strong>Infrastructure:</strong> <strong>Terraform</strong> (VPC, EKS, ECR, runners, IAM)</li>
+<li><strong>Delivery:</strong> <strong>Argo CD</strong> (GitOps) and <strong>Argo Rollouts</strong> (canary releases)</li>
+<li><strong>Runtime:</strong> <strong>Kubernetes</strong> on EKS</li>
+<li><strong>Observability:</strong> Prometheus, Grafana, Alertmanager with SLO burn-rate alerts</li>
+</ul>
+<hr>
+<h2 id="the-big-picture">The big picture</h2>
+<pre><code> PR ──▶ GitHub Actions (self-hosted runner on EC2 spot)
+         lint · test · build · scan · validate manifests · terraform plan
+ merge ──▶ build once ▶ scan ▶ push ECR :&lt;git sha&gt; ▶ sign
+         ▶ commit &quot;staging tag = &lt;sha&gt;&quot; to git
+ Argo CD ──▶ sees the commit ▶ Argo Rollouts canary in staging
+         ▶ Prometheus analysis passes
+ &quot;promote&quot; PR (human review) ──▶ merge ▶ canary in prod ▶ 100%
+         ...or the analysis fails ▶ automatic rollback ▶ Slack alert
+</code></pre>
+<p>The rule behind the whole design: <strong>CI never touches the cluster.</strong> CI's only
+output is an image in a registry and a commit in git. Argo CD, running inside
+the cluster, pulls the change. Cluster credentials never leave the cluster,
+and rolling back is <code>git revert</code>.</p>
+<hr>
+<h2 id="1-the-application">1. The application</h2>
+<p>I wanted something that looks like a real service, not a "hello world": an
+HTML page, a JSON API, health checks and metrics.</p>
+<p><strong>AI Pulse</strong> is a page that explains what AI is, how it's changing the world,
+and why running it is mostly a compute problem. It also has a small API that
+estimates how much GPU memory a model needs:</p>
+<pre><code class="language-bash">curl -X POST /api/v1/compute/estimate -d '{&quot;model&quot;:&quot;llama-3.1-70b&quot;}'
+# {&quot;weights_gb&quot;:131.5,&quot;kv_cache_gb&quot;:20.0,&quot;total_gb&quot;:166.65,&quot;gpus_needed&quot;:3, ...}
+</code></pre>
+<p>What matters for the pipeline:</p>
+<ul>
+<li><code>/healthz</code> (liveness) and <code>/readyz</code> (readiness) are separate endpoints</li>
+<li><code>/metrics</code> exposes request counts and latency histograms per route</li>
+<li>the image is multi-stage, runs as a non-root user with a read-only root filesystem</li>
+<li>a <code>FAULT_ERROR_RATE</code> switch makes a share of API calls fail, so I could deploy
+  a bad test build to the local cluster and watch the rollback</li>
+</ul>
+<p><img loading="lazy" alt="The GPU estimator in AI Pulse" src="05-app-gpu-estimator.png"></p>
+<hr>
+<h2 id="2-ci-on-self-hosted-runners-in-aws">2. CI on self-hosted runners in AWS</h2>
+<p>The runners are EC2 spot instances in an Auto Scaling group, built by Terraform.</p>
+<p><strong>Why not run them inside the Kubernetes cluster?</strong> Two reasons. The runners
+run the Terraform that <em>creates</em> the cluster, so they have to exist first. And
+I don't want CI jobs sharing nodes with production.</p>
+<p>Each runner is <strong>ephemeral</strong>. It registers with GitHub, takes exactly one job,
+deregisters, and starts over. No job ever sees the previous job's files. The
+instances have no SSH (Session Manager only), allow only IMDSv2, and scale to
+zero at night.</p>
+<p>One thing that's easy to miss on a <strong>public</strong> repo: a pull request from a fork
+runs the fork author's code. On a self-hosted runner, that code runs inside
+your AWS network. So fork PRs are sent to GitHub-hosted runners:</p>
+<pre><code class="language-yaml">runs-on: ${{ github.event.pull_request.head.repo.fork &amp;&amp; 'ubuntu-latest'
+          || fromJSON('[&quot;self-hosted&quot;,&quot;aws&quot;,&quot;linux&quot;,&quot;x64&quot;]') }}
+</code></pre>
+<p>Every PR gets lint and tests, an image build with a Trivy scan, <code>helm lint</code>
+and kubeconform for every environment, and <code>terraform validate</code>. Terraform PRs
+also get a <code>plan</code> posted as a comment.</p>
+<p>Every third-party action is pinned to a commit SHA, not a tag. A tag can be
+moved to point at different code; a SHA can't.</p>
+<hr>
+<h2 id="3-no-aws-keys-in-github">3. No AWS keys in GitHub</h2>
+<p>GitHub Actions can prove who it is to AWS with OIDC. I created three IAM roles,
+and each one trusts a single, specific identity:</p>
+<ul>
+<li><strong><code>ci</code></strong>: only jobs on <code>main</code>. It can push to one ECR repository, nothing else.</li>
+<li><strong><code>tf-plan</code></strong>: only pull requests. Read-only.</li>
+<li><strong><code>tf-apply</code></strong>: only jobs in the <code>production</code> environment. It can change infrastructure.</li>
+</ul>
+<p>The <code>production</code> environment requires a reviewer. So nobody can apply
+infrastructure without someone approving, and the approval is recorded in
+GitHub.</p>
+<hr>
+<h2 id="4-images-build-once-tag-with-the-commit-sign">4. Images: build once, tag with the commit, sign</h2>
+<ul>
+<li>Tag = git SHA. The ECR repository is <strong>immutable</strong>, so a tag always means
+  the same bytes. There is no <code>latest</code> anywhere; the Helm chart refuses to
+  render without a tag.</li>
+<li>The image is scanned before it's pushed, and the build fails on critical vulnerabilities.</li>
+<li>It's signed with <strong>cosign</strong> in keyless mode. The signature says "built by
+  this workflow in this repo", and no key has to be stored anywhere.</li>
+</ul>
+<p>The image built for staging is the exact image that goes to prod. Promotion
+changes a tag in a values file. Nothing is rebuilt.</p>
+<hr>
+<h2 id="5-infrastructure-with-terraform">5. Infrastructure with Terraform</h2>
+<p><code>terraform/bootstrap</code> runs once, by hand: an S3 bucket for state (with S3's
+native locking, so no DynamoDB table) and the OIDC roles.</p>
+<p><code>terraform/envs/prod</code> builds:</p>
+<ul>
+<li>a VPC across 3 availability zones</li>
+<li>EKS with a spot managed node group spread over several instance types</li>
+<li>ECR, EKS Pod Identity for the AWS Load Balancer Controller and the EBS CSI driver</li>
+<li>the runner fleet</li>
+<li>Argo CD, plus <strong>one</strong> root Application</li>
+</ul>
+<p>Terraform stops there. Everything that runs inside the cluster (the load
+balancer controller, Argo Rollouts, the monitoring stack, the app) is an Argo
+CD Application in git. That keeps a clean line between infrastructure and what
+runs on it.</p>
+<hr>
+<h2 id="6-zero-downtime-is-a-chain-not-a-setting">6. Zero downtime is a chain, not a setting</h2>
+<p>People often say "we use rolling updates, so we have zero downtime". A rolling
+update only promises that some pods stay up. Requests can still fail at four
+points, and each needs its own fix.</p>
+<p><strong>A new pod gets traffic before it's ready.</strong>
+A startup probe protects slow boots, and a readiness probe gates the Service.
+On EKS, a <em>pod readiness gate</em> means the pod only counts as Ready once the
+<strong>load balancer</strong> reports it healthy.</p>
+<p><strong>An old pod dies while requests are still on their way to it.</strong>
+When a pod is deleted, the SIGTERM and the endpoint removal happen at the same
+time, and the endpoint removal is slower. So the pod gets a <code>preStop</code> sleep of
+15 s and keeps serving while the load balancer catches up. Then uvicorn drains
+in-flight requests for up to 20 s. The grace period is 45 s, so the pod is
+never killed mid-request.</p>
+<p><strong>Capacity drops during the rollout.</strong>
+<code>maxUnavailable: 0</code> (new pods start before old ones stop), a
+PodDisruptionBudget, and spreading pods across zones and nodes.</p>
+<p><strong>The new version is simply broken.</strong>
+None of the above helps here. A rolling update will move 100% of pods onto a
+build that returns 500s. That's what the canary is for.</p>
+<hr>
+<h2 id="7-canary-releases-that-roll-themselves-back">7. Canary releases that roll themselves back</h2>
+<p>Argo Rollouts replaces the Deployment. Traffic moves in steps, 10% → 25% → 50%
+→ 100%, and an AnalysisTemplate checks Prometheus every 30 s:</p>
+<pre><code class="language-yaml">successCondition: result[0] &gt;= 0.99   # share of non-5xx responses
+query: |
+  sum(rate(http_requests_total{rollouts_pod_template_hash=&quot;{{args.canary-hash}}&quot;,
+      status!~&quot;5..&quot;}[1m]))
+  / sum(rate(http_requests_total{rollouts_pod_template_hash=&quot;{{args.canary-hash}}&quot;}[1m]))
+</code></pre>
+<p>The key detail is <code>rollouts_pod_template_hash</code>: the analysis looks <strong>only at
+the canary pods</strong>. If you measure the whole service, a broken canary on 10% of
+traffic hides behind 90% healthy traffic.</p>
+<p><img loading="lazy" alt="A canary in progress: v4 takes 25% of traffic while v2 stays stable" src="02-canary-in-progress.png"></p>
+<p>On AWS, the ALB splits traffic by weight between two target groups, so 10%
+means 10% of requests. Staging also runs a small traffic generator, so the
+analysis always has data, even when nobody is using the site.</p>
+<hr>
+<h2 id="8-alerts-people-can-act-on">8. Alerts people can act on</h2>
+<p>The service has an SLO: <strong>99.9% of requests succeed over 30 days.</strong> Instead of
+"error rate &gt; 1% for 5 minutes", the alerts follow the burn-rate method from
+the Google SRE workbook:</p>
+<ul>
+<li><strong>Fast burn</strong> (critical): 14.4× the allowed rate over 1 h <em>and</em> 5 m. At that
+  speed, the month's error budget is gone in about two days.</li>
+<li><strong>Slow burn</strong> (warning): 6× over 6 h <em>and</em> 30 m.</li>
+</ul>
+<p>There are also alerts for no ready pods, crash loops, high latency, and an
+aborted rollout. Alertmanager sends critical alerts and warnings to different
+Slack channels. Every alert links to a section of the runbook in the repo.</p>
+<hr>
+<h2 id="9-i-tried-to-break-it">9. I tried to break it</h2>
+<p>All of this runs on a laptop with <code>kind</code>, for free: <code>./local/demo.sh</code>. The
+numbers below come from a real run (3 nodes, 4 replicas).</p>
+<p><strong>Good release (v1 → v2).</strong> A probe called the service every 50 ms during the
+whole rollout. The canary went 25% → 50% → 100% in 2 minutes 16 seconds.
+<strong>0 failed requests out of more than 2,400.</strong> The analysis measured 100%
+success and a p95 of about 5 ms, on the canary pods only.</p>
+<p><strong>Bad test build (30% of API calls fail).</strong> The analysis measured 75%,
+73% and 76% success against a 99% bar. After the third failed check, Argo
+Rollouts <strong>aborted on its own, 62 seconds after the release started</strong>, and
+traffic went back to the stable version. 65 of about 5,300 requests failed in
+that window, all on the one canary pod. The rollback alert fired. I ran it a
+second time for the screenshots below: 74%, 70%, 69%, aborted again.</p>
+<p><img loading="lazy" alt="Argo Rollouts analysis: three failed measurements, then the automatic abort" src="03-analysis-failed-rollback.png"></p>
+<p>In Grafana, the error spike shows up on the canary's pod-template hash only,
+while the stable version stays at 0%:</p>
+<p><img loading="lazy" alt="Grafana: 5xx ratio per version during the broken canary" src="04-grafana-canary-errors.png"></p>
+<p>(The availability and error-budget tiles are red because this cluster was an
+hour old and I had just run two failure tests against it. On a 30-day window, that
+budget is tiny.)</p>
+<p><strong>Revert in git.</strong> The rollout returned to Healthy straight away, because the
+stable version had never been scaled down.</p>
+<h3 id="three-bugs-i-caught-before-production-did">Three bugs I caught before production did</h3>
+<p>This is the part I'd want a reader to take away. All three passed <code>helm lint</code>,
+schema validation and <code>terraform validate</code>.</p>
+<ol>
+<li><strong>The first deploy produced no pods.</strong> I had set <code>scaleDownDelaySeconds</code>
+   on the canary. It's valid with ALB traffic routing, but not for the plain
+   replica-based canary I use locally. Argo Rollouts marked the Rollout
+   <code>InvalidSpec</code> and created nothing. <code>helm install</code> still reported success.</li>
+<li><strong>The rollback alert could never fire.</strong> I wrote
+   <code>rollout_info{namespace="ai-pulse",phase="Aborted"}</code>. In reality, the
+   controller exports the rollout's namespace as <code>exported_namespace</code>, and the
+   phase is called <code>Abort</code>. The query was valid PromQL and matched nothing.
+   That's the most dangerous kind of alert: it looks fine and stays silent
+   forever.</li>
+<li><strong>On AWS, no load balancer would ever have been created.</strong> This one I
+   found by reading the upstream source instead of running it. The EKS
+   Terraform module sets the node metadata hop limit to 1, which is a good
+   security default. But the AWS Load Balancer Controller discovers its VPC
+   and region from instance metadata, and with a hop limit of 1 its pods
+   can't reach it. Without those values set explicitly, it fails to start and
+   no ALB is ever created. The fix: Terraform installs the controller and
+   passes <code>vpcId</code> and <code>region</code>, which it already knows.</li>
+</ol>
+<p>And a fourth, caught by the pipeline itself on its very first run on GitHub:
+the image scan <strong>failed the build</strong>. The FastAPI version I had pinned pulled
+in a Starlette release with three HIGH-severity CVEs (one is a denial of
+service through crafted <code>Range</code> headers). The tests were green and the app
+worked fine. Only the scan saw it. I upgraded the dependencies, the scan came
+back clean, and that is exactly the job a gate in CI should do.</p>
+<p>The fix for all of these is the same habit: test failures in a safe environment before production
+does it for you, and <strong>check that the alert actually fires</strong>, not just that
+the rule loads.</p>
+<hr>
+<h2 id="10-what-it-costs">10. What it costs</h2>
+<p>On AWS in Mumbai, running 24×7, it comes to roughly <strong>$190–215 a month</strong>: EKS
+control plane $73, spot workers, one NAT gateway, an ALB, and the runner
+scaled down at night. For a demo, apply it, record it, and <code>terraform destroy</code>
+the same day for a few dollars. Keep the Kubernetes version in EKS <em>standard</em>
+support. Extended support costs six times as much per cluster-hour.</p>
+<hr>
+<h2 id="what-id-add-for-a-real-team">What I'd add for a real team</h2>
+<ul>
+<li>Separate clusters (and AWS accounts) for staging and prod. They share a
+  cluster here to keep the cost down.</li>
+<li>External Secrets for the Slack webhook and other secrets.</li>
+<li>An admission policy that only allows images signed by this workflow.</li>
+<li>Backward-compatible database migrations (expand, deploy, contract). During a
+  canary, two versions run at the same time.</li>
+</ul>
+<hr>
+<p>The full code, the setup guide, the runbook and the local demo are at
+<strong>https://github.com/PranavAmbekar/cloud-native/tree/main/projects/commit-to-prod</strong>. Run <code>./local/demo.sh bad</code> and
+watch a bad build roll itself back.</p>
+<p>If you run deployments for a living: what's the one check you'd add before
+trusting a pipeline with production?</p>
+<aside class="author">
+<p><strong>Pranav Ambekar</strong>, Site Reliability &amp; Production Engineer. I build open-source tools for running AI and cloud systems in production, and write about what they show.</p>
+<nav class="social"><a href="https://www.linkedin.com/in/pranav-a-a029921b1/" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05C20.6 8.65 21 11.2 21 14.5V21h-4v-5.8c0-1.4 0-3.2-1.95-3.2S12.8 13.5 12.8 15.1V21H9z"/></svg><span>LinkedIn</span></a><a href="https://github.com/PranavAmbekar" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17 4.6 18 4.9 18 4.9c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg><span>GitHub</span></a><a href="https://medium.com/@pranavambekar656" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 12a6.75 6.75 0 1 1-13.5 0 6.75 6.75 0 0 1 13.5 0zm7.4 0c0 3.5-1.5 6.3-3.4 6.3s-3.4-2.8-3.4-6.3 1.5-6.3 3.4-6.3 3.4 2.8 3.4 6.3zM24 12c0 3.1-.5 5.7-1.2 5.7s-1.2-2.6-1.2-5.7.5-5.7 1.2-5.7S24 8.9 24 12z"/></svg><span>Medium</span></a></nav>
+</aside>
+</article>
+</main>
+<footer>
+<p>Questions, ideas or a model my tools get wrong? Message me on <a href="https://www.linkedin.com/in/pranav-a-a029921b1/" rel="me">LinkedIn</a>.</p>
+<p class="muted">Personal site. Views and code are my own. <a href="/feed.xml">RSS</a></p>
+</footer>
+</body>
+</html>

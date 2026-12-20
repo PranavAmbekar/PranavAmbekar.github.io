@@ -1,0 +1,34 @@
+{
+  "url": "https://pranavambekar.github.io",
+  "name": "Pranav Ambekar",
+  "role": "Site Reliability & Production Engineer",
+  "tagline": "How AI actually runs, and what it costs.",
+  "linkedin": "https://www.linkedin.com/in/pranav-a-a029921b1/",
+  "github": "https://github.com/PranavAmbekar",
+  "medium": "https://medium.com/@pranavambekar656",
+  "projects": [
+    {
+      "name": "llm-gpu-memory",
+      "url": "https://github.com/PranavAmbekar/cloud-native/tree/main/projects/llm-gpu-memory",
+      "summary": "How many GPUs a Hugging Face model needs, and how many concurrent users it can serve on 1, 2, 4 or 8 of them. Reads the real model config, handles grouped-query and DeepSeek latent attention, and exits non-zero when nothing fits, so it can gate CI.",
+      "try": "llm-gpu-memory meta-llama/Llama-3.1-70B-Instruct --users 32",
+      "tags": ["AI infrastructure", "GPUs", "Python"]
+    },
+    {
+      "name": "commit-to-prod",
+      "url": "https://github.com/PranavAmbekar/cloud-native/tree/main/projects/commit-to-prod",
+      "summary": "A complete commit-to-production pipeline: GitHub Actions on self-hosted AWS runners, Terraform, EKS, Argo CD, Argo Rollouts canaries and Prometheus SLO alerts. A bad build is detected and rolled back automatically, with no human involved.",
+      "try": "./local/demo.sh up && ./local/demo.sh bad",
+      "tags": ["Kubernetes", "GitOps", "SRE"]
+    }
+  ],
+  "writing": [
+    {
+      "slug": "commit-to-production-with-zero-downtime",
+      "date": "2026-12-20",
+      "summary": "GitHub Actions on AWS runners, Terraform, EKS, Argo CD canaries and SLO alerts, tested by deploying a bad build to a test cluster and watching it roll back on its own.",
+      "image": "01-pipeline-overview.png",
+      "medium": "https://medium.com/@pranavambekar656/from-first-commit-to-production-with-zero-downtime-a-complete-pipeline-you-can-run-yourself-37c61bb40d80"
+    }
+  ]
+}

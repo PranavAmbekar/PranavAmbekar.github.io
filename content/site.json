@@ -10,19 +10,35 @@
     {
       "name": "llm-gpu-memory",
       "url": "https://github.com/PranavAmbekar/cloud-native/tree/main/projects/llm-gpu-memory",
-      "summary": "How many GPUs a Hugging Face model needs, and how many concurrent users it can serve on 1, 2, 4 or 8 of them. Reads the real model config, handles grouped-query and DeepSeek latent attention, and exits non-zero when nothing fits, so it can gate CI.",
-      "try": "llm-gpu-memory meta-llama/Llama-3.1-70B-Instruct --users 32",
-      "tags": ["AI infrastructure", "GPUs", "Python"]
+      "summary": "How many GPUs a Hugging Face model needs, how many users it serves, how fast, and what it costs: $/user/month and $/1M tokens from dated public GPU prices, compared with a hosted API. Reads the real model config and exits non-zero when nothing fits, so it can gate CI.",
+      "try": "llm-gpu-memory meta-llama/Llama-3.1-70B-Instruct --users 32 --provider aws",
+      "tags": [
+        "AI infrastructure",
+        "GPUs",
+        "Cost",
+        "Python"
+      ]
     },
     {
       "name": "commit-to-prod",
       "url": "https://github.com/PranavAmbekar/cloud-native/tree/main/projects/commit-to-prod",
       "summary": "A complete commit-to-production pipeline: GitHub Actions on self-hosted AWS runners, Terraform, EKS, Argo CD, Argo Rollouts canaries and Prometheus SLO alerts. A bad build is detected and rolled back automatically, with no human involved.",
       "try": "./local/demo.sh up && ./local/demo.sh bad",
-      "tags": ["Kubernetes", "GitOps", "SRE"]
+      "tags": [
+        "Kubernetes",
+        "GitOps",
+        "SRE"
+      ]
     }
   ],
   "writing": [
+    {
+      "slug": "what-it-costs-to-serve-an-llm",
+      "date": "2026-12-20",
+      "summary": "Llama 70B fits on two H100s and serves zero users on them. The same GPU costs $4.59 to $12.29 an hour, speed is set by memory bandwidth, and a hosted API is usually 7-23x cheaper per token. Every number is reproducible.",
+      "image": "cost-by-provider.png",
+      "medium": ""
+    },
     {
       "slug": "commit-to-production-with-zero-downtime",
       "date": "2026-12-20",

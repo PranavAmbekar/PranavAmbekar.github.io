@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What It Really Costs to Serve an LLM: Memory, Speed and Money | Pranav Ambekar</title>
+<meta name="description" content="Llama 70B fits on two H100s and serves zero users on them. The same GPU costs $4.59 to $12.29 an hour, speed is set by memory bandwidth, and a hosted API is usually 7-23x cheaper per token. Every number is reproducible.">
+<link rel="canonical" href="https://pranavambekar.github.io/writing/what-it-costs-to-serve-an-llm/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="What It Really Costs to Serve an LLM: Memory, Speed and Money">
+<meta property="og:description" content="Llama 70B fits on two H100s and serves zero users on them. The same GPU costs $4.59 to $12.29 an hour, speed is set by memory bandwidth, and a hosted API is usually 7-23x cheaper per token. Every number is reproducible.">
+<meta property="og:url" content="https://pranavambekar.github.io/writing/what-it-costs-to-serve-an-llm/">
+<meta property="og:image" content="https://pranavambekar.github.io/writing/what-it-costs-to-serve-an-llm/cost-by-provider.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="application/rss+xml" title="Pranav Ambekar" href="/feed.xml">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Ctext x='16' y='22' font-size='16' font-family='system-ui' font-weight='700' text-anchor='middle' fill='white'%3EPA%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="/">Pranav Ambekar</a><nav class="social compact"><a href="https://www.linkedin.com/in/pranav-a-a029921b1/" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05C20.6 8.65 21 11.2 21 14.5V21h-4v-5.8c0-1.4 0-3.2-1.95-3.2S12.8 13.5 12.8 15.1V21H9z"/></svg><span>LinkedIn</span></a><a href="https://github.com/PranavAmbekar" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17 4.6 18 4.9 18 4.9c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg><span>GitHub</span></a><a href="https://medium.com/@pranavambekar656" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 12a6.75 6.75 0 1 1-13.5 0 6.75 6.75 0 0 1 13.5 0zm7.4 0c0 3.5-1.5 6.3-3.4 6.3s-3.4-2.8-3.4-6.3 1.5-6.3 3.4-6.3 3.4 2.8 3.4 6.3zM24 12c0 3.1-.5 5.7-1.2 5.7s-1.2-2.6-1.2-5.7.5-5.7 1.2-5.7S24 8.9 24 12z"/></svg><span>Medium</span></a></nav></header>
+<main>
+<article class="post">
+<p class="meta"><a href="/">Pranav Ambekar</a> · 20 December 2026</p>
+<h1>What It Really Costs to Serve an LLM: Memory, Speed and Money</h1>
+<p class="also">Code on <a href="https://github.com/PranavAmbekar/cloud-native">GitHub</a>.</p>
+<p><img loading="lazy" alt="Llama 3.1 70B for 32 users: monthly GPU bill by provider" src="cost-by-provider.png"></p>
+<h2 id="the-short-version">The short version</h2>
+<ul>
+<li><strong>Llama 3.1 70B fits on two H100s and serves zero users on them.</strong> The weights
+  take 141 GB; after the serving engine's memory cap there's nothing left for
+  conversations. Four cards serve up to 51 users at 8K tokens each.</li>
+<li><strong>The same H100 costs between $4.59 and $12.29 an hour,</strong> depending on where
+  you rent it. Serving 32 users comes to $13,403 a month at the cheapest listed
+  price and $35,887 at the most expensive.</li>
+<li><strong>Speed is set by memory bandwidth, not compute.</strong> Every generated token reads
+  all 141 GB of weights. One user gets about 56 tokens per second on four
+  H100s; 32 users get about 35 each, and total output rises twentyfold.</li>
+<li><strong>A hosted API is usually far cheaper per token.</strong> Rented H100s produce Llama
+  70B output at $2.25 per million tokens when they're 100% busy, against $0.32
+  from a listed API. At a realistic 30% load, it's 23 times more expensive.</li>
+</ul>
+<p>Every number here comes from <a href="https://github.com/PranavAmbekar/cloud-native/tree/main/projects/llm-gpu-memory">llm-gpu-memory</a>,
+a small open-source tool I wrote. You can rerun all of them with one command.</p>
+<h2 id="why-how-many-gpus-is-the-wrong-first-question">Why "how many GPUs?" is the wrong first question</h2>
+<p>Ask how many GPUs a model needs and most answers divide the weights by the
+card size. Llama 3.1 70B has 70.6 billion parameters at 2 bytes each in bf16:
+141 GB. An H100 has 80 GB. Two cards, done.</p>
+<p>Except the model doesn't run on its own. Each conversation keeps a <strong>KV
+cache</strong>: the attention keys and values for every token so far, so the model
+doesn't recompute them on every step. For Llama 3.1 70B that is:</p>
+<pre><code class="language-text">2 (keys and values) x 80 layers x 8 KV heads x 128 dims x 2 bytes = 327,680 bytes per token
+x 8,192 tokens = 2.68 GB per conversation
+</code></pre>
+<p>The serving engine also doesn't use all of the card. vLLM claims 90% of GPU
+memory by default (<code>gpu_memory_utilization</code>), and some of that goes to
+activations and CUDA graphs. On two H100s:</p>
+<pre><code class="language-text">usable    = 2 x 80 GB x 0.90          = 144.0 GB
+weights                                = 141.1 GB
+reserve   = 2 x 2 GB                   =   4.0 GB
+KV budget = 144.0 - 141.1 - 4.0        =  -1.1 GB  -&gt; zero users
+</code></pre>
+<p>The right question is: <strong>how many users, with how much context each, on which
+GPU?</strong> That's what the tool answers:</p>
+<pre><code class="language-text">$ llm-gpu-memory meta-llama/Llama-3.1-70B-Instruct --users 32 --provider aws
+meta-llama/Llama-3.1-70B-Instruct: 70.6B params, 80 layers, 8 KV heads x 128
+weights bf16: 141.1 GB   KV cache bf16: 2.68 GB per 8,192-token conversation
+price: aws p5.48xlarge us-east-1, $6.88/GPU-hour on demand (checked 2026-12-20)
+
+GPUs             KV budget max users priced at tok/s/user   $/hour  $/user/mo  $/1M tok
+1 x H100-80GB        -71.1         0         -          -        -          -         -
+2 x H100-80GB         -1.1         0         -          -        -          -         -
+4 x H100-80GB        138.9        51        32         35   $27.52       $628     $6.74  &lt;-
+8 x H100-80GB        418.9       156       156         29   $55.04       $258     $3.41
+
+speed and cost are for the 'priced at' users, each at 8,192 tokens; $/1M tok assumes 100% load
+
+32 users x 8,192 tokens: 4 x H100-80GB
+</code></pre>
+<p>Tensor parallelism splits the model across 1, 2, 4 or 8 GPUs, so three cards
+isn't an option for this model; four is the smallest setup that works.</p>
+<h2 id="speed-why-every-token-reads-the-whole-model">Speed: why every token reads the whole model</h2>
+<p>Generating text happens one token at a time, and each step multiplies the
+current state by every weight in the model. For a single user, that means
+reading all 141 GB from GPU memory to produce one token. Compute isn't the
+limit; memory bandwidth is.</p>
+<p>An H100 reads memory at 3.35 TB/s (NVIDIA's spec sheet). Four of them, at a
+conservative 60% of peak:</p>
+<pre><code class="language-text">bytes per step = 141.1 GB weights + 2.7 GB of KV cache = 143.8 GB
+step time      = 143.8 GB / (4 x 3.35 TB/s x 0.6)       = 17.9 ms
+speed          = 1 / 17.9 ms                             = about 56 tokens/s
+</code></pre>
+<p>Now add users. They share the same pass over the weights, and each adds only
+its own KV cache to the bytes read:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Users on 4 x H100</th>
+<th style="text-align: right;">Tokens/s per user</th>
+<th style="text-align: right;">Tokens/s total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">56</td>
+<td style="text-align: right;">56</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">396</td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">35</td>
+<td style="text-align: right;">1,133</td>
+</tr>
+</tbody>
+</table>
+<p>That's why serving engines batch requests: per-user speed drops slowly while
+total output climbs fast. It's also why cheap cards struggle. An L4 reads
+memory at 300 GB/s, so even an 8B model generates about 11 tokens per second
+on one card, against about 117 on an H100.</p>
+<h2 id="money-same-gpu-very-different-bills">Money: same GPU, very different bills</h2>
+<p>On-demand list prices per GPU-hour, checked on 20 December 2026:</p>
+<pre><code class="language-text">GPU        provider instance           region        $/GPU-hour
+A100-40GB  aws      p4d.24xlarge       us-east-1           2.74
+A100-80GB  lambda   HGX A100           us                  3.19
+A100-80GB  azure    ND96amsr_A100_v4   eastus              4.10
+H100-80GB  lambda   HGX H100           us                  4.59
+H100-80GB  aws      p5.48xlarge        us-east-1           6.88
+H100-80GB  gcp      a3-highgpu-8g      us-central1        11.06
+H100-80GB  azure    ND96isr_H100_v5    eastus             12.29
+H200       aws      p5e.48xlarge       us-east-1           7.91
+L4         aws      g6.xlarge          us-east-1           0.81
+L4         gcp      g2-standard-8      us-central1         0.85
+L40S       aws      g6e.xlarge         us-east-1           1.86
+</code></pre>
+<p>AWS prices are from instances.vantage.sh, because AWS's own instance pages
+don't list them. Azure's come from its public Retail Prices API, Google
+Cloud's from its pricing page, and Lambda's from lambda.com.</p>
+<p>For Llama 3.1 70B serving 32 users on four H100s:</p>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th style="text-align: right;">$/GPU-hour</th>
+<th style="text-align: right;">$/month</th>
+<th style="text-align: right;">$/user/month</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lambda</td>
+<td style="text-align: right;">4.59</td>
+<td style="text-align: right;">13,403</td>
+<td style="text-align: right;">419</td>
+</tr>
+<tr>
+<td>AWS</td>
+<td style="text-align: right;">6.88</td>
+<td style="text-align: right;">20,090</td>
+<td style="text-align: right;">628</td>
+</tr>
+<tr>
+<td>Google Cloud</td>
+<td style="text-align: right;">11.06</td>
+<td style="text-align: right;">32,299</td>
+<td style="text-align: right;">1,009</td>
+</tr>
+<tr>
+<td>Azure</td>
+<td style="text-align: right;">12.29</td>
+<td style="text-align: right;">35,887</td>
+<td style="text-align: right;">1,121</td>
+</tr>
+</tbody>
+</table>
+<p>That's a 2.7x spread for the same chip. These are list prices; reserved,
+committed-use and spot prices are much lower, and the big clouds bundle
+networking, security and compliance that a GPU cloud may not. Pass your real
+rate with <code>--price</code>.</p>
+<h2 id="self-host-or-pay-per-token">Self-host or pay per token?</h2>
+<p>Hosted APIs sell open models by the token. DeepInfra lists Llama 3.3 70B
+(Turbo) at $0.32 per million output tokens. Same model, self-hosted in fp8 on
+the cheapest listed H100s:</p>
+<pre><code class="language-text">$ llm-gpu-memory meta-llama/Llama-3.3-70B-Instruct --weights fp8 --kv fp8 \
+    --users 32 --provider lambda --api-price 0.32
+...
+self-hosted $2.25 vs API $0.32 per 1M output tokens: 7.0x more expensive
+</code></pre>
+<p>And that's with the GPUs busy every second of every day. Real traffic has
+nights and weekends. At 30% average load (<code>--load 0.3</code>) it's $7.50 per
+million: 23 times the API.</p>
+<p>An API provider runs thousands of customers on the same GPUs, keeps them busy
+around the clock and buys hardware at volume. One company renting GPUs by the
+hour can't match that on price.</p>
+<p>So why self-host at all? For reasons that aren't on the invoice:</p>
+<ul>
+<li><strong>Data that can't leave</strong> your network or your country.</li>
+<li><strong>Your own fine-tuned model</strong>, which no API hosts.</li>
+<li><strong>Predictable latency</strong> that doesn't depend on someone else's traffic.</li>
+<li><strong>Hardware you already own</strong>, which changes the price per hour completely.</li>
+</ul>
+<p>If none of those apply, start with an API and let the tool tell you when your
+traffic makes owning the hardware worth it.</p>
+<h2 id="what-these-numbers-leave-out">What these numbers leave out</h2>
+<ul>
+<li><strong>Generation only.</strong> Prompt processing (prefill), compute limits and network
+  between GPUs are ignored, so speed is an upper bound.</li>
+<li><strong>Worst-case context.</strong> Every user is assumed to be at full context, which
+  makes the per-token cost pessimistic for short chats.</li>
+<li><strong>A guessed efficiency.</strong> 60% of peak bandwidth is a conservative assumption,
+  not a measurement.</li>
+<li><strong>GPUs only.</strong> Storage, egress, idle replicas and engineers aren't counted,
+  and input tokens aren't priced separately.</li>
+<li><strong>Prices move.</strong> The tool's CI fails once its price list is 120 days old, so
+  it never quotes stale numbers quietly.</li>
+</ul>
+<h2 id="try-it">Try it</h2>
+<pre><code class="language-bash">pip install &quot;git+https://github.com/PranavAmbekar/cloud-native#subdirectory=projects/llm-gpu-memory&quot;
+llm-gpu-memory --prices
+llm-gpu-memory Qwen/Qwen2.5-7B-Instruct --gpu L4 --users 16
+</code></pre>
+<p>It reads any model's configuration from Hugging Face, so new models work on
+the day they're released. If it gets your model wrong, open an issue or tell me
+on <a href="https://www.linkedin.com/in/pranav-a-a029921b1/">LinkedIn</a>.</p>
+<aside class="author">
+<p><strong>Pranav Ambekar</strong>, Site Reliability &amp; Production Engineer. I build open-source tools for running AI and cloud systems in production, and write about what they show.</p>
+<nav class="social"><a href="https://www.linkedin.com/in/pranav-a-a029921b1/" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05C20.6 8.65 21 11.2 21 14.5V21h-4v-5.8c0-1.4 0-3.2-1.95-3.2S12.8 13.5 12.8 15.1V21H9z"/></svg><span>LinkedIn</span></a><a href="https://github.com/PranavAmbekar" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17 4.6 18 4.9 18 4.9c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg><span>GitHub</span></a><a href="https://medium.com/@pranavambekar656" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 12a6.75 6.75 0 1 1-13.5 0 6.75 6.75 0 0 1 13.5 0zm7.4 0c0 3.5-1.5 6.3-3.4 6.3s-3.4-2.8-3.4-6.3 1.5-6.3 3.4-6.3 3.4 2.8 3.4 6.3zM24 12c0 3.1-.5 5.7-1.2 5.7s-1.2-2.6-1.2-5.7.5-5.7 1.2-5.7S24 8.9 24 12z"/></svg><span>Medium</span></a></nav>
+</aside>
+</article>
+</main>
+<footer>
+<p>Questions, ideas or a model my tools get wrong? Message me on <a href="https://www.linkedin.com/in/pranav-a-a029921b1/" rel="me">LinkedIn</a>.</p>
+<p class="muted">Personal site. Views and code are my own. <a href="/feed.xml">RSS</a></p>
+</footer>
+</body>
+</html>

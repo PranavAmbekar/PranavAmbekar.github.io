@@ -96,7 +96,7 @@ def build() -> list[str]:
         article = f"""<article class="post">
 <p class="meta"><a href="/">{E(SITE['name'])}</a> · {fmt_date(a['date'])}</p>
 <h1>{E(title)}</h1>
-<p class="also">Also on <a href="{a['medium']}">Medium</a>. Code on <a href="{SITE['github']}/cloud-native">GitHub</a>.</p>
+<p class="also">{f'Also on <a href="{a["medium"]}">Medium</a>. ' if a.get("medium") else ""}Code on <a href="{SITE['github']}/cloud-native">GitHub</a>.</p>
 {body}
 <aside class="author">
 <p><strong>{E(SITE['name'])}</strong>, {E(SITE['role'])}. I build open-source tools for running AI and cloud systems in production, and write about what they show.</p>
